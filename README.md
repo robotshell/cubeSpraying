@@ -1,6 +1,6 @@
 <h1 align="center">
   <br>
-  <a href="https://github.com/robotshell/cubeSpraying"><img src="cubeSpraying.png" alt="cubeSpraying" style="width:100%"></a>
+  <a href="https://github.com/robotshell/cubeSpraying"><img src="cubespraying.png" alt="cubeSpraying" style="width:100%"></a>
 </h1>
 
 # cubeSpraying
