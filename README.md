@@ -1,62 +1,130 @@
 <h1 align="center">
   <br>
-  <a href="https://github.com/robotshell/cubeSpraying"><img src="https://i.ibb.co/9w6wcmG/logo-1.png" alt="cubeSpraying" style="width:100%"></a>
+  <a href="https://github.com/robotshell/cubeSpraying"><img src="cubeSpraying.png" alt="cubeSpraying" style="width:100%"></a>
 </h1>
 
-cubeSpraying performs a Password Spraying attack against a Roundcube Webmail application. Password Spraying is a technique where an attacker attempts one password against many users to avoid being locked out due to multiple failed login attempts.
+# cubeSpraying
 
-## Description
+**cubeSpraying** is a password spraying tool for Roundcube Webmail, built for Bug Bounty hunters and penetration testers.
 
-cubeSpraying attempts to log in to Roundcube Webmail using a list of usernames and a list of passwords. Various parameters can be specified to adjust the script's behavior, including a verbose mode and a timeout between login attempts.
+It tries one password against a list of users before moving to the next, the way spraying is meant to work, so you cover many accounts without tripping per-account lockouts.
 
-### Key Features
+cubeSpraying focuses on **staying under lockout thresholds**, not on hammering a single account
 
-- **Password spraying**: Attempts one password against multiple users before moving to the next password.
-- **Verbose mode**: Displays details of each login attempt.
-- **Timeout**: Allows specifying a wait time between each login attempt.
-- **Session handling**: Uses `requests` sessions to handle cookies and authentication tokens.
-- **Flexible input**: Accepts either a single value or a file containing multiple values for both usernames and passwords.
+---
 
-### Flexible Input Options
+## 🚀 Features
 
-cubeSpraying can take either a single value or a file containing multiple values for both usernames and passwords:
+- Password spraying: one password across all users per round, then the next
+- Stops trying a user as soon as valid credentials are found
+- Configurable delay between passwords to stay under lockout policies
+- Concurrent attempts per round with a thread pool
+- Fresh session and CSRF token per attempt
+- Robust success detection based on the post-login redirect and session cookie
+- HTTP and SOCKS5 proxy support for routing through Burp
+- TLS verification bypass for self-signed or internal servers
+- Single value or file for both usernames and passwords
+- Valid credentials saved to a file as they are found
 
-- **Usernames**: You can pass a single username or a file containing a list of usernames, one per line.
-- **Passwords**: You can pass a single password or a file containing a list of passwords, one per line.
+---
 
-This flexibility allows for easy and quick testing with single credentials as well as comprehensive testing with large lists of usernames and passwords.
+## 🧠 Why spraying and not brute force?
 
-## Requirements
+Brute forcing one account with many passwords locks it almost immediately: mail servers count failed logins per user and disable the account after a handful.
 
-- Python 3.x
-- Libraries: `requests`
+Password spraying flips it around. One password is tried against every user in a round, so each account sees a single failed attempt before the tool moves on. With a delay between rounds, the failures stay spread out in time and below the lockout threshold.
 
-## Installation
+cubeSpraying is built around that model:
 
-1. Clone this repository or download the files.
+- One attempt per user per round
 
-    ```sh
-    git clone https://github.com/robotshell/cubeSpraying.git
-    ```
+- A user drops out of the next rounds as soon as it is cracked
 
-2. Navigate to the project directory.
+- An optional delay between passwords keeps you under time-based lockout windows
+---
 
-    ```sh
-    cd cubeSpraying
-    ```
+## 📦 Installation
 
-3. Install the `requests` library if you don't have it installed.
-
-    ```sh
-    pip install requests
-    ```
-
-## Usage
-
-Run the script with the following parameters:
-
-```sh
-python cubeSpraying.py --url URL --usernames USERNAMES --passwords PASSWORDS [--verbose] [--timeout TIMEOUT]
+```bash
+git clone https://github.com/robotshell/cubeSpraying.git
+cd cubeSpraying
+pip install -r requirements.txt
 ```
-# Disclaimer
-This tool is intended for educational and research purposes only. The author and contributors are not responsible for any misuse of this tool. Users are advised to use this tool responsibly and only on systems for which they have explicit permission. Unauthorized access to systems, networks, or data is illegal and unethical. Always obtain proper authorization before conducting any kind of activities that could impact other users or systems.
+
+Python 3.9 or newer is required.
+
+## ⚙️ Usage
+```
+python3 cubespraying.py -u URL -U USERNAMES -P PASSWORDS [options]
+
+-u, --url URL              roundcube base url
+-U, --usernames USERNAMES  single username or file with one per line
+-P, --passwords PASSWORDS  single password or file with one per line
+-t, --timeout SECONDS      seconds between attempts in a round (default 0.5)
+-d, --delay SECONDS        seconds to wait between passwords (default 0)
+-T, --threads N            concurrent attempts per round (default 5)
+--timezone TZ              timezone sent in the login form
+--request-timeout SECONDS  per request timeout (default 15)
+-p, --proxy PROXY          http or socks5 proxy
+-k, --insecure             skip tls verification
+-o, --output FILE          file for valid credentials (default valid_credentials.txt)
+-v, --verbose              show every attempt
+--version                  show version
+```
+
+## 🔍 Examples
+One password against a list of users
+```bash
+python3 cubespraying.py -u https://mail.target.com -U users.txt -P 'Spring2026!'
+```
+
+Full spray with a lockout-safe delay between passwords
+```bash
+python3 cubespraying.py -u https://mail.target.com -U users.txt -P passwords.txt -d 1800
+```
+
+Route through Burp and ignore the certificate
+```bash
+python3 cubespraying.py -u https://mail.target.com -U users.txt -P passwords.txt -p http://127.0.0.1:8080 -k -v
+```
+
+Single pair for a quick check
+```bash
+python3 cubespraying.py -u https://mail.target.com -U alice -P 'Winter2025!' -v
+```
+
+## 🔍 Example Output
+```bash
+  cubeSpraying v2.0.0
+  roundcube password spraying · github.com/robotshell
+
+[*] 120 users · 3 passwords · target https://mail.target.com
+[*] round 1/3 · 120 users
+[*] round 2/3 · 120 users
+[+] valid credentials: alice@target.com:Spring2026!
+[*] round 3/3 · 119 users
+[*] 1 valid credential(s) found in 214s, saved to valid_credentials.txt
+```
+
+## 📐 Detection Logic
+An attempt counts as valid when:
+
+- The login POST returns a 302 redirect
+
+- The redirect does not point back to the login or logout task
+
+- The response sets the Roundcube session cookie, or redirects somewhere other than the login page
+
+A failed login returns the login page again, so it is not mistaken for success.
+
+## 📜 License
+MIT License
+
+## 🛡️ Responsible Usage
+
+This tool is intended for:
+- Authorized security testing.
+- Bug bounty programs within scope.
+- Research environments.
+
+Important: Password spraying can lock out real user accounts if misconfigured. Only run it against systems you are explicitly authorized to test, set a sensible delay for the target's lockout policy, and always follow responsible disclosure.
